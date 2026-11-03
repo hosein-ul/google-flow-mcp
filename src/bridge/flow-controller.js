@@ -1,10 +1,10 @@
-import { getBridgeServer } from './flow-bridge-server.js';
+import { getBridge } from './unified-bridge.js';
 import fs from 'fs';
 import path from 'path';
 
 export class FlowController {
   constructor() {
-    this.bridge = getBridgeServer();
+    this.bridge = getBridge();
   }
 
   async ensureFlowReady() {
@@ -345,7 +345,7 @@ export class FlowController {
               poster: v.poster,
               duration: v.duration
             }))
-            .filter(v => v.src && v.src.includes('flow-content.google'));
+            .filter(v => v.src && (v.src.includes('flow.google.com/asb') || v.src.includes('flow-content.google') || v.src.startsWith('blob:')));
 
           return {
             hasFailed,
