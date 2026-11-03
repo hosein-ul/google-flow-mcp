@@ -77,9 +77,12 @@ Usage:
   }
 
   console.error(`Unknown command: ${command}`);
+  process.exit(1);
 }
 
-main().catch(err => {
+main().then(() => {
+  process.exit(0);
+}).catch(err => {
   console.error('Flow CLI Error:', err.message);
   process.exit(1);
 });
