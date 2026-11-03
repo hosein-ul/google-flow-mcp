@@ -4,3 +4,6 @@ flow_output/
 .DS_Store
 Thumbs.db
 .env
+
+target/
+crates/**/target/
