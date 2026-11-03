@@ -87,19 +87,19 @@ pub enum Commands {
     Status,
 }
 
-pub async fn run_cli() -> Result<()> {
+pub fn run_cli() -> Result<()> {
     let args = Cli::parse();
     let controller = FlowController::new();
 
     match args.command {
         Commands::Mcp => {
             let server = McpServer::new();
-            server.run_stdio().await?;
+            server.run_stdio()?;
         }
 
         Commands::Status => {
             println!("🔍 Connecting to Google Flow via user's Chrome session...");
-            match controller.get_status().await {
+            match controller.get_status() {
                 Ok(status) => {
                     println!("\n✅ Google Flow Session Active!");
                     println!("👤 Account: {}", status.account);
@@ -130,10 +130,7 @@ pub async fn run_cli() -> Result<()> {
             println!("⚙️ Model: {} | Ratio: {} | Qty: {}", model, ratio, quantity);
             println!("📂 Output Directory: {}", output_dir.display());
 
-            match controller
-                .generate_image(&prompt, &model, &ratio, &quantity, timeout, Some(&output_dir))
-                .await
-            {
+            match controller.generate_image(&prompt, &model, &ratio, &quantity, timeout, Some(&output_dir)) {
                 Ok(res) => {
                     println!("\n✨ Image generated successfully!");
                     for (i, saved) in res.saved_files.iter().enumerate() {
@@ -166,19 +163,16 @@ pub async fn run_cli() -> Result<()> {
             );
             println!("📂 Output Directory: {}", output_dir.display());
 
-            match controller
-                .generate_video(
-                    &prompt,
-                    &model,
-                    &duration,
-                    &resolution,
-                    &ratio,
-                    &quantity,
-                    timeout,
-                    Some(&output_dir),
-                )
-                .await
-            {
+            match controller.generate_video(
+                &prompt,
+                &model,
+                &duration,
+                &resolution,
+                &ratio,
+                &quantity,
+                timeout,
+                Some(&output_dir),
+            ) {
                 Ok(res) => {
                     println!("\n🎉 Video generated successfully!");
                     for (i, saved) in res.saved_files.iter().enumerate() {

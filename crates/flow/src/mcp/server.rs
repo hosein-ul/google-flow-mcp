@@ -3,8 +3,8 @@ use super::tools::get_available_tools;
 use crate::bridge::controller::FlowController;
 use anyhow::Result;
 use serde_json::{json, Value};
+use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 pub struct McpServer {
     controller: FlowController,
@@ -17,14 +17,14 @@ impl McpServer {
         }
     }
 
-    pub async fn run_stdio(&self) -> Result<()> {
-        let stdin = tokio::io::stdin();
-        let mut stdout = tokio::io::stdout();
-        let mut reader = BufReader::new(stdin).lines();
+    pub fn run_stdio(&self) -> Result<()> {
+        let stdin = io::stdin();
+        let mut stdout = io::stdout();
 
         eprintln!("[flow-mcp] Google Flow Rust MCP server running on stdio (JSON-RPC 2.0)");
 
-        while let Some(line) = reader.next_line().await? {
+        for line_res in stdin.lock().lines() {
+            let line = line_res?;
             let trimmed = line.trim();
             if trimmed.is_empty() {
                 continue;
@@ -45,21 +45,21 @@ impl McpServer {
                         }),
                     };
                     let out = serde_json::to_string(&err_resp)? + "\n";
-                    stdout.write_all(out.as_bytes()).await?;
-                    stdout.flush().await?;
+                    stdout.write_all(out.as_bytes())?;
+                    stdout.flush()?;
                     continue;
                 }
             };
 
             let id = req.id.clone();
-            let resp = self.handle_request(req).await;
+            let resp = self.handle_request(req);
 
             if let Some(mut r) = resp {
                 if let Some(req_id) = id {
                     r.id = req_id;
                     let out = serde_json::to_string(&r)? + "\n";
-                    stdout.write_all(out.as_bytes()).await?;
-                    stdout.flush().await?;
+                    stdout.write_all(out.as_bytes())?;
+                    stdout.flush()?;
                 }
             }
         }
@@ -67,7 +67,7 @@ impl McpServer {
         Ok(())
     }
 
-    async fn handle_request(&self, req: JsonRpcRequest) -> Option<JsonRpcResponse> {
+    fn handle_request(&self, req: JsonRpcRequest) -> Option<JsonRpcResponse> {
         match req.method.as_str() {
             "initialize" => Some(JsonRpcResponse {
                 jsonrpc: "2.0".to_string(),
@@ -108,7 +108,7 @@ impl McpServer {
                 let tool_name = params.get("name").and_then(|v| v.as_str()).unwrap_or("");
                 let args = params.get("arguments").cloned().unwrap_or(json!({}));
 
-                let result = match self.dispatch_tool(tool_name, args).await {
+                let result = match self.dispatch_tool(tool_name, args) {
                     Ok(tool_res) => JsonRpcResponse {
                         jsonrpc: "2.0".to_string(),
                         id: req.id.unwrap_or(Value::Null),
@@ -144,7 +144,7 @@ impl McpServer {
         }
     }
 
-    async fn dispatch_tool(&self, name: &str, args: Value) -> Result<ToolCallResult> {
+    fn dispatch_tool(&self, name: &str, args: Value) -> Result<ToolCallResult> {
         match name {
             "flow_generate_image" => {
                 let prompt = args.get("prompt").and_then(|v| v.as_str()).unwrap_or("");
@@ -172,8 +172,7 @@ impl McpServer {
                         quantity,
                         timeout_secs,
                         Some(&output_dir),
-                    )
-                    .await?;
+                    )?;
 
                 let json_text = serde_json::to_string_pretty(&result)?;
                 Ok(ToolCallResult {
@@ -215,8 +214,7 @@ impl McpServer {
                         quantity,
                         timeout_secs,
                         Some(&output_dir),
-                    )
-                    .await?;
+                    )?;
 
                 let json_text = serde_json::to_string_pretty(&result)?;
                 Ok(ToolCallResult {
@@ -229,7 +227,7 @@ impl McpServer {
             }
 
             "flow_get_status" => {
-                let status = self.controller.get_status().await?;
+                let status = self.controller.get_status()?;
                 let json_text = serde_json::to_string_pretty(&status)?;
                 Ok(ToolCallResult {
                     content: vec![ToolCallContent {
@@ -241,7 +239,7 @@ impl McpServer {
             }
 
             "flow_list_canvas_assets" => {
-                let assets = self.controller.get_canvas_assets().await?;
+                let assets = self.controller.get_canvas_assets()?;
                 let json_text = serde_json::to_string_pretty(&assets)?;
                 Ok(ToolCallResult {
                     content: vec![ToolCallContent {
@@ -259,7 +257,7 @@ impl McpServer {
                     return Err(anyhow::anyhow!("Missing 'url' or 'output_path'"));
                 }
 
-                let bytes = FlowController::download_bytes(url).await?;
+                let bytes = self.controller.download_bytes(url)?;
                 let path = PathBuf::from(output_path);
                 if let Some(parent) = path.parent() {
                     std::fs::create_dir_all(parent)?;

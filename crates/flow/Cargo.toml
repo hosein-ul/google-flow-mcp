@@ -6,13 +6,8 @@ authors = ["Google Flow MCP Team"]
 description = "High-performance Rust MCP server and standalone CLI for Google Flow"
 
 [dependencies]
-tokio = { version = "1.38", features = ["full"] }
 serde = { version = "1.0", features = ["derive"] }
-serde_json = { version = "1.0" }
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream"] }
-clap = { version = "4.5", features = ["derive"] }
-futures-util = "0.3"
+serde_json = "1.0"
+clap = { version = "4.5", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
 anyhow = "1.0"
-chrono = "0.4"
-url = "2.5"
-tokio-tungstenite = { version = "0.23", default-features = false, features = ["handshake"] }
+base64 = "0.22"

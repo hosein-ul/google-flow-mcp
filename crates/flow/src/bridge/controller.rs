@@ -1,10 +1,11 @@
 use super::browser_agent::BrowserAgentClient;
 use anyhow::{anyhow, Result};
-use chrono::Utc;
+use std::time::SystemTime;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::thread;
 use std::time::Duration;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -74,13 +75,17 @@ impl FlowController {
         }
     }
 
-    pub async fn ensure_ready(&self) -> Result<()> {
-        self.bridge.ensure_flow_tab().await?;
-        tokio::time::sleep(Duration::from_millis(800)).await;
+    pub fn ensure_ready(&self) -> Result<()> {
+        self.bridge.ensure_flow_tab()?;
+        thread::sleep(Duration::from_millis(800));
 
         let script = r#"
             (() => {
-                if (window.location.href.includes('/project/')) return true;
+                if (window.location.href.includes('/tools')) {
+                    window.location.href = window.location.href.replace(/\/tools.*$/, '');
+                    return true;
+                }
+                if (window.location.href.includes('/project/')) return false;
                 const newProjBtn = Array.from(document.querySelectorAll('button')).find(b => 
                     b.innerText?.includes('New project') || b.getAttribute('aria-label')?.includes('New project')
                 );
@@ -96,14 +101,14 @@ impl FlowController {
                 return false;
             })()
         "#;
-        let res = self.bridge.evaluate(script).await?;
+        let res = self.bridge.evaluate(script)?;
         if res.as_bool().unwrap_or(false) {
-            tokio::time::sleep(Duration::from_millis(2000)).await;
+            thread::sleep(Duration::from_millis(2000));
         }
         Ok(())
     }
 
-    pub async fn open_settings(&self) -> Result<()> {
+    pub fn open_settings(&self) -> Result<()> {
         let script = r#"
             (() => {
                 const overlay = document.querySelector('.cdk-overlay-container');
@@ -113,12 +118,12 @@ impl FlowController {
                 return true;
             })()
         "#;
-        self.bridge.evaluate(script).await?;
-        tokio::time::sleep(Duration::from_millis(400)).await;
+        self.bridge.evaluate(script)?;
+        thread::sleep(Duration::from_millis(400));
         Ok(())
     }
 
-    pub async fn close_settings(&self) -> Result<()> {
+    pub fn close_settings(&self) -> Result<()> {
         let script = r#"
             (() => {
                 const backdrop = document.querySelector('.cdk-overlay-backdrop');
@@ -126,13 +131,13 @@ impl FlowController {
                 return true;
             })()
         "#;
-        let _ = self.bridge.evaluate(script).await;
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        let _ = self.bridge.evaluate(script);
+        thread::sleep(Duration::from_millis(300));
         Ok(())
     }
 
-    pub async fn set_mode(&self, mode: &str) -> Result<()> {
-        self.open_settings().await?;
+    pub fn set_mode(&self, mode: &str) -> Result<()> {
+        self.open_settings()?;
         let script = format!(
             r#"
             (() => {{
@@ -149,13 +154,13 @@ impl FlowController {
             "#,
             mode
         );
-        self.bridge.evaluate(&script).await?;
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        self.bridge.evaluate(&script)?;
+        thread::sleep(Duration::from_millis(300));
         Ok(())
     }
 
-    pub async fn set_ratio(&self, ratio: &str) -> Result<()> {
-        self.open_settings().await?;
+    pub fn set_ratio(&self, ratio: &str) -> Result<()> {
+        self.open_settings()?;
         let script = format!(
             r#"
             (() => {{
@@ -172,13 +177,13 @@ impl FlowController {
             "#,
             ratio
         );
-        self.bridge.evaluate(&script).await?;
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        self.bridge.evaluate(&script)?;
+        thread::sleep(Duration::from_millis(300));
         Ok(())
     }
 
-    pub async fn set_quantity(&self, qty: &str) -> Result<()> {
-        self.open_settings().await?;
+    pub fn set_quantity(&self, qty: &str) -> Result<()> {
+        self.open_settings()?;
         let formatted = if qty.starts_with('x') {
             qty.to_string()
         } else {
@@ -200,13 +205,13 @@ impl FlowController {
             "#,
             formatted
         );
-        self.bridge.evaluate(&script).await?;
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        self.bridge.evaluate(&script)?;
+        thread::sleep(Duration::from_millis(300));
         Ok(())
     }
 
-    pub async fn select_model(&self, model: &str) -> Result<()> {
-        self.open_settings().await?;
+    pub fn select_model(&self, model: &str) -> Result<()> {
+        self.open_settings()?;
         let trigger_script = r#"
             (() => {
                 const btn = document.querySelector('button[aria-label="Select model family"]');
@@ -214,8 +219,8 @@ impl FlowController {
                 return false;
             })()
         "#;
-        self.bridge.evaluate(trigger_script).await?;
-        tokio::time::sleep(Duration::from_millis(400)).await;
+        self.bridge.evaluate(trigger_script)?;
+        thread::sleep(Duration::from_millis(400));
 
         let select_script = format!(
             r#"
@@ -235,13 +240,13 @@ impl FlowController {
             "#,
             model
         );
-        self.bridge.evaluate(&select_script).await?;
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        self.bridge.evaluate(&select_script)?;
+        thread::sleep(Duration::from_millis(300));
         Ok(())
     }
 
-    pub async fn set_duration(&self, duration: &str) -> Result<()> {
-        self.open_settings().await?;
+    pub fn set_duration(&self, duration: &str) -> Result<()> {
+        self.open_settings()?;
         let formatted = if duration.ends_with('s') {
             duration.to_string()
         } else {
@@ -263,13 +268,13 @@ impl FlowController {
             "#,
             formatted
         );
-        self.bridge.evaluate(&script).await?;
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        self.bridge.evaluate(&script)?;
+        thread::sleep(Duration::from_millis(300));
         Ok(())
     }
 
-    pub async fn set_resolution(&self, resolution: &str) -> Result<()> {
-        self.open_settings().await?;
+    pub fn set_resolution(&self, resolution: &str) -> Result<()> {
+        self.open_settings()?;
         let script = format!(
             r#"
             (() => {{
@@ -286,12 +291,12 @@ impl FlowController {
             "#,
             resolution
         );
-        self.bridge.evaluate(&script).await?;
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        self.bridge.evaluate(&script)?;
+        thread::sleep(Duration::from_millis(300));
         Ok(())
     }
 
-    pub async fn type_prompt_and_submit(&self, prompt: &str) -> Result<()> {
+    pub fn type_prompt_and_submit(&self, prompt: &str) -> Result<()> {
         let focus_script = r#"
             (() => {
                 const editor = document.querySelector('div.ProseMirror[contenteditable="true"]');
@@ -301,13 +306,13 @@ impl FlowController {
                 return true;
             })()
         "#;
-        self.bridge.evaluate(focus_script).await?;
+        self.bridge.evaluate(focus_script)?;
 
         // Fast text insertion via CDP
-        self.bridge.cdp("Input.insertText", json!({ "text": prompt })).await?;
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        self.bridge.cdp("Input.insertText", json!({ "text": prompt }))?;
+        thread::sleep(Duration::from_millis(300));
 
-        self.close_settings().await?;
+        self.close_settings()?;
 
         // Focus editor again to ensure key event targets the editor
         let refocus_script = r#"
@@ -317,7 +322,7 @@ impl FlowController {
                 return true;
             })()
         "#;
-        self.bridge.evaluate(refocus_script).await?;
+        self.bridge.evaluate(refocus_script)?;
 
         // Dispatch Enter key via CDP
         self.bridge
@@ -331,7 +336,7 @@ impl FlowController {
                     "text": "\r"
                 }),
             )
-            .await?;
+            ?;
 
         self.bridge
             .cdp(
@@ -343,13 +348,13 @@ impl FlowController {
                     "code": "Enter"
                 }),
             )
-            .await?;
+            ?;
 
-        tokio::time::sleep(Duration::from_millis(1000)).await;
+        thread::sleep(Duration::from_millis(1000));
         Ok(())
     }
 
-    pub async fn generate_image(
+    pub fn generate_image(
         &self,
         prompt: &str,
         model: &str,
@@ -358,12 +363,12 @@ impl FlowController {
         timeout_secs: u64,
         output_dir: Option<&Path>,
     ) -> Result<ImageGenerationResult> {
-        self.ensure_ready().await?;
-        self.set_mode("Image").await?;
-        self.set_ratio(ratio).await?;
-        self.set_quantity(quantity).await?;
+        self.ensure_ready()?;
+        self.set_mode("Image")?;
+        self.set_ratio(ratio)?;
+        self.set_quantity(quantity)?;
         if !model.is_empty() {
-            self.select_model(model).await?;
+            self.select_model(model)?;
         }
 
         // Snapshot existing images
@@ -374,11 +379,11 @@ impl FlowController {
                     .filter(s => s.includes('flow-content.google'));
             })()
         "#;
-        let existing_val = self.bridge.evaluate(existing_script).await?;
+        let existing_val = self.bridge.evaluate(existing_script)?;
         let existing_set: Vec<String> = serde_json::from_value(existing_val).unwrap_or_default();
 
         eprintln!("[flow] Submitting image prompt: \"{}\"...", prompt);
-        self.type_prompt_and_submit(prompt).await?;
+        self.type_prompt_and_submit(prompt)?;
 
         let start = std::time::Instant::now();
         let max_dur = Duration::from_secs(timeout_secs);
@@ -407,7 +412,7 @@ impl FlowController {
                 })()
             "#;
 
-            let poll_val = self.bridge.evaluate(poll_script).await?;
+            let poll_val = self.bridge.evaluate(poll_script)?;
             if let Some(failed) = poll_val.get("hasFailed").and_then(|v| v.as_bool()) {
                 if failed {
                     return Err(anyhow!("Google Flow reported: Sorry, this image failed to generate."));
@@ -429,9 +434,10 @@ impl FlowController {
                     if let Some(out_dir) = output_dir {
                         fs::create_dir_all(out_dir)?;
                         for (idx, img) in new_images.iter().enumerate() {
-                            let filename = format!("flow_{}_{}.png", Utc::now().timestamp_millis(), idx + 1);
+                            let ts = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+                            let filename = format!("flow_{}_{}.png", ts, idx + 1);
                             let file_path = out_dir.join(&filename);
-                            if let Ok(bytes) = Self::download_bytes(&img.src).await {
+                            if let Ok(bytes) = self.download_bytes(&img.src) {
                                 let len = bytes.len();
                                 fs::write(&file_path, bytes)?;
                                 saved_files.push(SavedFile {
@@ -454,13 +460,13 @@ impl FlowController {
                 }
             }
 
-            tokio::time::sleep(Duration::from_millis(2000)).await;
+            thread::sleep(Duration::from_millis(2000));
         }
 
         Err(anyhow!("Image generation timed out after {}s", timeout_secs))
     }
 
-    pub async fn generate_video(
+    pub fn generate_video(
         &self,
         prompt: &str,
         model: &str,
@@ -471,14 +477,14 @@ impl FlowController {
         timeout_secs: u64,
         output_dir: Option<&Path>,
     ) -> Result<VideoGenerationResult> {
-        self.ensure_ready().await?;
-        self.set_mode("Video").await?;
-        self.set_ratio(ratio).await?;
-        self.set_quantity(quantity).await?;
-        self.set_duration(duration).await?;
-        self.set_resolution(resolution).await?;
+        self.ensure_ready()?;
+        self.set_mode("Video")?;
+        self.set_ratio(ratio)?;
+        self.set_quantity(quantity)?;
+        self.set_duration(duration)?;
+        self.set_resolution(resolution)?;
         if !model.is_empty() {
-            self.select_model(model).await?;
+            self.select_model(model)?;
         }
 
         // Snapshot existing videos
@@ -489,11 +495,11 @@ impl FlowController {
                     .filter(s => s.length > 0);
             })()
         "#;
-        let existing_val = self.bridge.evaluate(existing_script).await?;
+        let existing_val = self.bridge.evaluate(existing_script)?;
         let existing_set: Vec<String> = serde_json::from_value(existing_val).unwrap_or_default();
 
         eprintln!("[flow] Submitting video prompt: \"{}\"...", prompt);
-        self.type_prompt_and_submit(prompt).await?;
+        self.type_prompt_and_submit(prompt)?;
 
         let start = std::time::Instant::now();
         let max_dur = Duration::from_secs(timeout_secs);
@@ -521,7 +527,7 @@ impl FlowController {
                 })()
             "#;
 
-            let poll_val = self.bridge.evaluate(poll_script).await?;
+            let poll_val = self.bridge.evaluate(poll_script)?;
             if let Some(failed) = poll_val.get("hasFailed").and_then(|v| v.as_bool()) {
                 if failed {
                     return Err(anyhow!("Google Flow reported: Sorry, this video failed to generate."));
@@ -543,9 +549,10 @@ impl FlowController {
                     if let Some(out_dir) = output_dir {
                         fs::create_dir_all(out_dir)?;
                         for (idx, vid) in new_videos.iter().enumerate() {
-                            let filename = format!("flow_video_{}_{}.mp4", Utc::now().timestamp_millis(), idx + 1);
+                            let ts = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+                            let filename = format!("flow_video_{}_{}.mp4", ts, idx + 1);
                             let file_path = out_dir.join(&filename);
-                            if let Ok(bytes) = Self::download_bytes(&vid.src).await {
+                            if let Ok(bytes) = self.download_bytes(&vid.src) {
                                 let len = bytes.len();
                                 fs::write(&file_path, bytes)?;
                                 saved_files.push(SavedFile {
@@ -570,14 +577,14 @@ impl FlowController {
                 }
             }
 
-            tokio::time::sleep(Duration::from_millis(3000)).await;
+            thread::sleep(Duration::from_millis(3000));
         }
 
         Err(anyhow!("Video generation timed out after {}s", timeout_secs))
     }
 
-    pub async fn get_status(&self) -> Result<FlowStatus> {
-        self.ensure_ready().await?;
+    pub fn get_status(&self) -> Result<FlowStatus> {
+        self.ensure_ready()?;
         let script = r#"
             (() => {
                 const text = document.body.innerText;
@@ -596,13 +603,13 @@ impl FlowController {
                 };
             })()
         "#;
-        let res = self.bridge.evaluate(script).await?;
+        let res = self.bridge.evaluate(script)?;
         let status: FlowStatus = serde_json::from_value(res)?;
         Ok(status)
     }
 
-    pub async fn get_canvas_assets(&self) -> Result<Value> {
-        self.ensure_ready().await?;
+    pub fn get_canvas_assets(&self) -> Result<Value> {
+        self.ensure_ready()?;
         let script = r#"
             (() => {
                 const imgs = Array.from(document.querySelectorAll('img'))
@@ -632,16 +639,38 @@ impl FlowController {
                 };
             })()
         "#;
-        let res = self.bridge.evaluate(script).await?;
+        let res = self.bridge.evaluate(script)?;
         Ok(res)
     }
 
-    pub async fn download_bytes(url: &str) -> Result<Vec<u8>> {
-        let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(60))
-            .build()?;
-        let res = client.get(url).send().await?;
-        let bytes = res.bytes().await?;
-        Ok(bytes.to_vec())
+    pub fn download_bytes(&self, url: &str) -> Result<Vec<u8>> {
+        let script = format!(
+            r#"
+            (async () => {{
+                try {{
+                    const res = await fetch("{}");
+                    const blob = await res.blob();
+                    return new Promise((resolve, reject) => {{
+                        const reader = new FileReader();
+                        reader.onloadend = () => {{
+                            const base64data = reader.result.split(',')[1];
+                            resolve(base64data);
+                        }};
+                        reader.onerror = reject;
+                        reader.readAsDataURL(blob);
+                    }});
+                }} catch (e) {{
+                    return null;
+                }}
+            }})()
+            "#,
+            url
+        );
+        let val = self.bridge.evaluate(&script)?;
+        let b64 = val
+            .as_str()
+            .ok_or_else(|| anyhow!("Failed to download asset via Chrome session"))?;
+        let bytes = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, b64)?;
+        Ok(bytes)
     }
 }

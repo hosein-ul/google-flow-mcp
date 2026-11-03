@@ -247,7 +247,7 @@ export class FlowController {
               height: img.naturalHeight || img.height,
               alt: img.alt
             }))
-            .filter(img => img.src.includes('flow-content.google'));
+            .filter(img => img.src.includes('flow-content.google') || img.src.includes('flow.google.com/asb'));
 
           return {
             hasFailed,
@@ -272,8 +272,34 @@ export class FlowController {
             const img = newImages[i];
             const filename = `flow_${Date.now()}_${i + 1}.png`;
             const filePath = path.join(outputFolder, filename);
-            const res = await fetch(img.src);
-            const buffer = Buffer.from(await res.arrayBuffer());
+            let buffer;
+            try {
+              const base64 = await this.bridge.evaluate(`
+                (async () => {
+                  try {
+                    const res = await fetch('${img.src}');
+                    const blob = await res.blob();
+                    return new Promise((resolve) => {
+                      const reader = new FileReader();
+                      reader.onloadend = () => resolve(reader.result);
+                      reader.readAsDataURL(blob);
+                    });
+                  } catch (e) {
+                    return null;
+                  }
+                })()
+              `);
+              if (base64 && base64.includes('base64,')) {
+                const base64Data = base64.split('base64,')[1];
+                buffer = Buffer.from(base64Data, 'base64');
+              }
+            } catch (err) {}
+
+            if (!buffer) {
+              const res = await fetch(img.src);
+              buffer = Buffer.from(await res.arrayBuffer());
+            }
+
             fs.writeFileSync(filePath, buffer);
             savedFiles.push({
               path: filePath,
@@ -426,7 +452,7 @@ export class FlowController {
     return this.bridge.evaluate(`
       (() => {
         const imgs = Array.from(document.querySelectorAll('img'))
-          .filter(i => i.src.includes('flow-content.google'))
+          .filter(i => i.src.includes('flow-content.google') || i.src.includes('flow.google.com/asb'))
           .map(i => ({
             type: 'image',
             src: i.src,
