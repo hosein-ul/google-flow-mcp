@@ -134,7 +134,7 @@ const JS_POLL_IMAGE: &str = r#"
   const t = document.body.innerText;
   const fails = (t.match(/failed to generate|Sorry, this (?:image|video) failed/g) || []).length;
   const items = Array.from(document.querySelectorAll('img'))
-    .filter(i => i.src.includes('flow-content.google') && i.complete && (i.naturalWidth || i.width) >= 128)
+    .filter(i => (i.src.includes('flow-content.google') || i.src.includes('flow.google.com/asb')) && i.complete && (i.naturalWidth || i.width) >= 128)
     .map(i => ({ src: i.src, width: i.naturalWidth || i.width, height: i.naturalHeight || i.height, alt: i.alt || null }));
   return { fails, items };
 })()
@@ -648,7 +648,7 @@ impl FlowController {
         let script = r#"
             (() => {
                 const imgs = Array.from(document.querySelectorAll('img'))
-                    .filter(i => i.src.includes('flow-content.google'))
+                    .filter(i => (i.src.includes('flow-content.google') || i.src.includes('flow.google.com/asb')))
                     .map(i => ({
                         type: 'image',
                         src: i.src,
