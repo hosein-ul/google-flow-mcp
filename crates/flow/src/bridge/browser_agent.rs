@@ -173,7 +173,7 @@ impl BrowserAgentClient {
                 if url.contains("flow.google.com") {
                     if let Some(id) = tab.get("id").and_then(|i| i.as_i64()) {
                         let _ = self.send_command("switch", json!({ "tabId": id }));
-                        thread::sleep(Duration::from_millis(500));
+                        thread::sleep(Duration::from_millis(100));
                         return Ok(());
                     }
                 }
@@ -182,7 +182,7 @@ impl BrowserAgentClient {
 
         eprintln!("[flow] No Flow tab found. Opening https://flow.google.com...");
         self.send_command("open", json!({ "url": "https://flow.google.com" }))?;
-        thread::sleep(Duration::from_millis(3000));
+        thread::sleep(Duration::from_millis(1000));
         Ok(())
     }
 }

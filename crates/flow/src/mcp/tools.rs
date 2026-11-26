@@ -11,7 +11,8 @@ pub fn get_available_tools() -> Vec<ToolDefinition> {
                 "properties": {
                     "prompt": {
                         "type": "string",
-                        "description": "Rich descriptive prompt detailing subject, style, composition, lighting, camera angle, and atmosphere."
+                        "description": "Rich descriptive prompt detailing subject, style, composition, lighting, camera angle, and atmosphere.",
+                        "minLength": 1
                     },
                     "model": {
                         "type": "string",
@@ -21,11 +22,13 @@ pub fn get_available_tools() -> Vec<ToolDefinition> {
                     "aspect_ratio": {
                         "type": "string",
                         "description": "Aspect ratio: '16:9' (cinematic landscape), '1:1' (square), '9:16' (vertical/portrait), '4:3', '3:4'.",
+                        "enum": ["16:9", "1:1", "9:16", "4:3", "3:4"],
                         "default": "16:9"
                     },
                     "quantity": {
                         "type": "string",
                         "description": "Number of variations to generate: 'x1' (default), 'x2', 'x3', 'x4'.",
+                        "enum": ["x1", "x2", "x3", "x4"],
                         "default": "x1"
                     },
                     "output_dir": {
@@ -49,7 +52,8 @@ pub fn get_available_tools() -> Vec<ToolDefinition> {
                 "properties": {
                     "prompt": {
                         "type": "string",
-                        "description": "Cinematic prompt detailing camera motion, character movement, lighting dynamics, and atmosphere."
+                        "description": "Cinematic prompt detailing camera motion, character movement, lighting dynamics, and atmosphere.",
+                        "minLength": 1
                     },
                     "model": {
                         "type": "string",
@@ -59,21 +63,25 @@ pub fn get_available_tools() -> Vec<ToolDefinition> {
                     "duration": {
                         "type": "string",
                         "description": "Video length: '4s' (default), '6s', '8s', '10s'.",
+                        "enum": ["4s", "6s", "8s", "10s"],
                         "default": "4s"
                     },
                     "resolution": {
                         "type": "string",
                         "description": "Video resolution: '720p' (default) or '360p'.",
+                        "enum": ["720p", "360p"],
                         "default": "720p"
                     },
                     "aspect_ratio": {
                         "type": "string",
                         "description": "Aspect ratio: '16:9' (landscape, default) or '9:16' (vertical).",
+                        "enum": ["16:9", "9:16"],
                         "default": "16:9"
                     },
                     "quantity": {
                         "type": "string",
                         "description": "Quantity variations: 'x1' (default), 'x2'.",
+                        "enum": ["x1", "x2"],
                         "default": "x1"
                     },
                     "output_dir": {

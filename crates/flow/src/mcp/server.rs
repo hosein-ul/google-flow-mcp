@@ -6,6 +6,26 @@ use serde_json::{json, Value};
 use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
 
+fn require_prompt(args: &Value) -> Result<String> {
+    let p = args.get("prompt").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+    if p.is_empty() {
+        return Err(anyhow::anyhow!("'prompt' is required and must not be empty"));
+    }
+    Ok(p)
+}
+
+fn one_of(args: &Value, keys: &[&str], default: &str, allowed: &[&str], label: &str) -> Result<String> {
+    let v = keys
+        .iter()
+        .find_map(|k| args.get(*k).and_then(|v| v.as_str()))
+        .unwrap_or(default);
+    if allowed.iter().any(|a| a.eq_ignore_ascii_case(v)) {
+        Ok(v.to_string())
+    } else {
+        Err(anyhow::anyhow!("Invalid {} '{}'. Allowed: {}", label, v, allowed.join(", ")))
+    }
+}
+
 pub struct McpServer {
     controller: FlowController,
 }
@@ -147,14 +167,13 @@ impl McpServer {
     fn dispatch_tool(&self, name: &str, args: Value) -> Result<ToolCallResult> {
         match name {
             "flow_generate_image" => {
-                let prompt = args.get("prompt").and_then(|v| v.as_str()).unwrap_or("");
+                let prompt_owned = require_prompt(&args)?;
+                let prompt = prompt_owned.as_str();
+                let aspect_owned = one_of(&args, &["aspect_ratio", "ratio"], "16:9", &["16:9", "1:1", "9:16", "4:3", "3:4"], "aspect_ratio")?;
+                let qty_owned = one_of(&args, &["quantity"], "x1", &["x1", "x2", "x3", "x4"], "quantity")?;
                 let model = args.get("model").and_then(|v| v.as_str()).unwrap_or("Nano Banana 2.1");
-                let aspect_ratio = args
-                    .get("aspect_ratio")
-                    .or_else(|| args.get("ratio"))
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("16:9");
-                let quantity = args.get("quantity").and_then(|v| v.as_str()).unwrap_or("x1");
+                let aspect_ratio = aspect_owned.as_str();
+                let quantity = qty_owned.as_str();
                 let output_dir_str = args
                     .get("output_dir")
                     .or_else(|| args.get("output_folder"))
@@ -185,16 +204,17 @@ impl McpServer {
             }
 
             "flow_generate_video" => {
-                let prompt = args.get("prompt").and_then(|v| v.as_str()).unwrap_or("");
+                let prompt_owned = require_prompt(&args)?;
+                let prompt = prompt_owned.as_str();
+                let aspect_owned = one_of(&args, &["aspect_ratio", "ratio"], "16:9", &["16:9", "9:16"], "aspect_ratio")?;
+                let qty_owned = one_of(&args, &["quantity"], "x1", &["x1", "x2"], "quantity")?;
+                let dur_owned = one_of(&args, &["duration"], "4s", &["4s", "6s", "8s", "10s"], "duration")?;
+                let res_owned = one_of(&args, &["resolution"], "720p", &["720p", "360p"], "resolution")?;
                 let model = args.get("model").and_then(|v| v.as_str()).unwrap_or("Omni 1.1 Flash");
-                let duration = args.get("duration").and_then(|v| v.as_str()).unwrap_or("4s");
-                let resolution = args.get("resolution").and_then(|v| v.as_str()).unwrap_or("720p");
-                let aspect_ratio = args
-                    .get("aspect_ratio")
-                    .or_else(|| args.get("ratio"))
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("16:9");
-                let quantity = args.get("quantity").and_then(|v| v.as_str()).unwrap_or("x1");
+                let duration = dur_owned.as_str();
+                let resolution = res_owned.as_str();
+                let aspect_ratio = aspect_owned.as_str();
+                let quantity = qty_owned.as_str();
                 let output_dir_str = args
                     .get("output_dir")
                     .or_else(|| args.get("output_folder"))
