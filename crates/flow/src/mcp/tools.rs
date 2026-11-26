@@ -131,5 +131,63 @@ pub fn get_available_tools() -> Vec<ToolDefinition> {
                 "required": ["url", "output_path"]
             }),
         },
+        ToolDefinition {
+            name: "flow_submit_image".to_string(),
+            description: "Submit an image generation prompt to Google Flow WITHOUT waiting for render. Returns a job_id immediately so multiple prompts can be queued back-to-back and collected later with flow_collect.".to_string(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "prompt": { "type": "string", "minLength": 1, "description": "Image prompt." },
+                    "model": { "type": "string", "default": "Nano Banana 2.1", "description": "Image model ('Nano Banana 2.1' or 'Nano Banana Pro')." },
+                    "aspect_ratio": { "type": "string", "enum": ["16:9", "1:1", "9:16", "4:3", "3:4"], "default": "16:9" },
+                    "quantity": { "type": "string", "enum": ["x1", "x2", "x3", "x4"], "default": "x1" }
+                },
+                "required": ["prompt"]
+            }),
+        },
+        ToolDefinition {
+            name: "flow_submit_video".to_string(),
+            description: "Submit a video generation prompt to Google Flow WITHOUT waiting for render. Aborts before submit if any setting fails (no credits spent). Collect results with flow_collect.".to_string(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "prompt": { "type": "string", "minLength": 1, "description": "Video prompt." },
+                    "model": { "type": "string", "default": "Omni 1.1 Flash" },
+                    "duration": { "type": "string", "enum": ["4s", "6s", "8s", "10s"], "default": "4s" },
+                    "resolution": { "type": "string", "enum": ["720p", "360p"], "default": "720p" },
+                    "aspect_ratio": { "type": "string", "enum": ["16:9", "9:16"], "default": "16:9" },
+                    "quantity": { "type": "string", "enum": ["x1", "x2"], "default": "x1" }
+                },
+                "required": ["prompt"]
+            }),
+        },
+        ToolDefinition {
+            name: "flow_collect".to_string(),
+            description: "Check or wait for previously submitted flow_submit_image / flow_submit_video jobs and download their generated files.".to_string(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "job_ids": {
+                        "type": "array",
+                        "items": { "type": "string" },
+                        "description": "Job IDs to collect. Omit to collect all pending jobs."
+                    },
+                    "output_dir": {
+                        "type": "string",
+                        "description": "Local directory to save downloaded assets (default: './flow_output')."
+                    },
+                    "wait": {
+                        "type": "boolean",
+                        "default": true,
+                        "description": "If true (default), wait up to timeout_seconds for all requested jobs; if false, return current status immediately."
+                    },
+                    "timeout_seconds": {
+                        "type": "integer",
+                        "default": 120,
+                        "description": "Max wait time in seconds when wait=true."
+                    }
+                }
+            }),
+        },
     ]
 }

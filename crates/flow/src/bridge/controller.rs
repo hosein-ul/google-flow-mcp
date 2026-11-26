@@ -268,7 +268,7 @@ impl FlowController {
         // Landing pages may need a moment to render their buttons.
         let start = Instant::now();
         let mut acted = false;
-        while start.elapsed() < Duration::from_secs(20) {
+        while start.elapsed() < Duration::from_secs(25) {
             if self.is_ready() {
                 return Ok(());
             }
@@ -280,7 +280,7 @@ impl FlowController {
             thread::sleep(Duration::from_millis(300));
         }
         Err(anyhow!(
-            "Google Flow project editor did not become ready within 20s (not signed in, or an unexpected page / challenge is showing?)"
+            "Google Flow project editor did not become ready within 25s (not signed in, or an unexpected page / challenge is showing?)"
         ))
     }
 
@@ -442,7 +442,7 @@ impl FlowController {
         Err(anyhow!("{} generation timed out after {}s", what, timeout.as_secs()))
     }
 
-    fn save_assets(
+    pub fn save_assets(
         &self,
         urls: &[String],
         out_dir: &Path,
@@ -473,16 +473,24 @@ impl FlowController {
         }
         Ok(saved)
     }
+}
 
-    pub fn generate_image(
+#[derive(Debug, Clone)]
+pub struct SubmitReceipt {
+    pub want: usize,
+    pub base_fails: u64,
+    pub existing: Vec<String>,
+    pub warnings: Vec<String>,
+}
+
+impl FlowController {
+    pub fn submit_image_only(
         &self,
         prompt: &str,
         model: &str,
         ratio: &str,
         quantity: &str,
-        timeout_secs: u64,
-        output_dir: Option<&Path>,
-    ) -> Result<ImageGenerationResult> {
+    ) -> Result<SubmitReceipt> {
         self.ensure_ready(true)?;
         let (failed, notes) = self.apply_settings(&GenSettings {
             mode: "Image",
@@ -494,7 +502,6 @@ impl FlowController {
         })?;
         let mut warnings: Vec<String> = notes;
         if !failed.is_empty() {
-            // Images are free, so we proceed but make the discrepancy visible.
             warnings.push(format!("Could not apply settings: {}", failed.join(", ")));
         }
 
@@ -509,12 +516,101 @@ impl FlowController {
         eprintln!("[flow] Submitting image prompt: \"{}\"...", prompt);
         self.type_prompt_and_submit(prompt)?;
 
-        let want = parse_qty(quantity);
+        Ok(SubmitReceipt {
+            want: parse_qty(quantity),
+            base_fails,
+            existing,
+            warnings,
+        })
+    }
+
+    pub fn submit_video_only(
+        &self,
+        prompt: &str,
+        model: &str,
+        duration: &str,
+        resolution: &str,
+        ratio: &str,
+        quantity: &str,
+    ) -> Result<SubmitReceipt> {
+        self.ensure_ready(true)?;
+        let (failed, notes) = self.apply_settings(&GenSettings {
+            mode: "Video",
+            ratio,
+            quantity,
+            model,
+            duration: Some(duration),
+            resolution: Some(resolution),
+        })?;
+        if !failed.is_empty() {
+            let _ = self.bridge.evaluate(
+                "(() => { const b = document.querySelector('.cdk-overlay-backdrop'); if (b) b.click(); return true; })()",
+            );
+            return Err(anyhow!(
+                "Aborted before submitting (no credits spent): could not apply setting(s): {}. The Flow UI may have changed.",
+                failed.join(", ")
+            ));
+        }
+
+        let snap = self.bridge.evaluate(JS_POLL_VIDEO)?;
+        let base_fails = snap.get("fails").and_then(|v| v.as_u64()).unwrap_or(0);
+        let existing: Vec<String> = snap
+            .get("items")
+            .and_then(|v| v.as_array())
+            .map(|a| a.iter().filter_map(|o| o.get("src").and_then(|s| s.as_str()).map(String::from)).collect())
+            .unwrap_or_default();
+
+        eprintln!("[flow] Submitting video prompt: \"{}\"...", prompt);
+        self.type_prompt_and_submit(prompt)?;
+
+        Ok(SubmitReceipt {
+            want: parse_qty(quantity),
+            base_fails,
+            existing,
+            warnings: notes,
+        })
+    }
+
+    pub fn poll_images_once(&self) -> Result<(u64, Vec<ImageAsset>)> {
+        let v = self.bridge.evaluate(JS_POLL_IMAGE)?;
+        let fails = v.get("fails").and_then(|x| x.as_u64()).unwrap_or(0);
+        let items: Vec<ImageAsset> = v
+            .get("items")
+            .and_then(|x| x.as_array())
+            .map(|a| a.iter().filter_map(|o| serde_json::from_value(o.clone()).ok()).collect())
+            .unwrap_or_default();
+        Ok((fails, items))
+    }
+
+    pub fn poll_videos_once(&self) -> Result<(u64, Vec<VideoAsset>)> {
+        let v = self.bridge.evaluate(JS_POLL_VIDEO)?;
+        let fails = v.get("fails").and_then(|x| x.as_u64()).unwrap_or(0);
+        let items: Vec<VideoAsset> = v
+            .get("items")
+            .and_then(|x| x.as_array())
+            .map(|a| a.iter().filter_map(|o| serde_json::from_value(o.clone()).ok()).collect())
+            .unwrap_or_default();
+        Ok((fails, items))
+    }
+
+    pub fn generate_image(
+        &self,
+        prompt: &str,
+        model: &str,
+        ratio: &str,
+        quantity: &str,
+        timeout_secs: u64,
+        output_dir: Option<&Path>,
+    ) -> Result<ImageGenerationResult> {
+        let receipt = self.submit_image_only(prompt, model, ratio, quantity)?;
+        let mut warnings = receipt.warnings;
+        let want = receipt.want;
+
         let (new_images, mut w) = self.wait_for_new::<ImageAsset>(
             JS_POLL_IMAGE,
             |a| a.src.as_str(),
-            &existing,
-            base_fails,
+            &receipt.existing,
+            receipt.base_fails,
             want,
             Duration::from_secs(timeout_secs),
             Duration::from_millis(1000),
@@ -552,44 +648,15 @@ impl FlowController {
         timeout_secs: u64,
         output_dir: Option<&Path>,
     ) -> Result<VideoGenerationResult> {
-        self.ensure_ready(true)?;
-        let (failed, notes) = self.apply_settings(&GenSettings {
-            mode: "Video",
-            ratio,
-            quantity,
-            model,
-            duration: Some(duration),
-            resolution: Some(resolution),
-        })?;
-        // Video consumes credits: refuse to submit with wrong settings.
-        if !failed.is_empty() {
-            let _ = self.bridge.evaluate(
-                "(() => { const b = document.querySelector('.cdk-overlay-backdrop'); if (b) b.click(); return true; })()",
-            );
-            return Err(anyhow!(
-                "Aborted before submitting (no credits spent): could not apply setting(s): {}. The Flow UI may have changed.",
-                failed.join(", ")
-            ));
-        }
-        let mut warnings: Vec<String> = notes;
+        let receipt = self.submit_video_only(prompt, model, duration, resolution, ratio, quantity)?;
+        let mut warnings = receipt.warnings;
+        let want = receipt.want;
 
-        let snap = self.bridge.evaluate(JS_POLL_VIDEO)?;
-        let base_fails = snap.get("fails").and_then(|v| v.as_u64()).unwrap_or(0);
-        let existing: Vec<String> = snap
-            .get("items")
-            .and_then(|v| v.as_array())
-            .map(|a| a.iter().filter_map(|o| o.get("src").and_then(|s| s.as_str()).map(String::from)).collect())
-            .unwrap_or_default();
-
-        eprintln!("[flow] Submitting video prompt: \"{}\"...", prompt);
-        self.type_prompt_and_submit(prompt)?;
-
-        let want = parse_qty(quantity);
         let (new_videos, mut w) = self.wait_for_new::<VideoAsset>(
             JS_POLL_VIDEO,
             |a| a.src.as_str(),
-            &existing,
-            base_fails,
+            &receipt.existing,
+            receipt.base_fails,
             want,
             Duration::from_secs(timeout_secs),
             Duration::from_millis(1500),
